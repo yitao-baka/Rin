@@ -315,7 +315,7 @@ export function ConfigService(): Hono {
         if (Object.keys(aiConfigUpdates).length > 0) {
             await setAIConfig(serverConfig, aiConfigUpdates);
         }
-        
+
         return c.text('OK');
     }));
 
