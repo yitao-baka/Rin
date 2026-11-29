@@ -13,26 +13,27 @@ import { useSiteConfig } from "../hooks/useSiteConfig";
 import { ErrorPage } from "../page/error";
 import { FeedPage, TOCHeader } from "../page/feed";
 import { FeedsPage } from "../page/feeds";
+import { FriendsPage } from "../page/friends";
+import { HashtagPage } from "../page/hashtag";
+import { HashtagsPage } from "../page/hashtags";
+import { MomentsPage } from "../page/moments";
+import { TimelinePage } from "../page/timeline";
 import { ProfileContext } from "../state/profile";
 import { tryInt } from "../utils/int";
 import { useTranslation } from "react-i18next";
 
-// Admin and secondary routes are split out of the initial bundle. The writing
-// page alone pulls in the full monaco editor, which otherwise dominates the
-// entry chunk.
+// The main navigation pages (articles, timeline, moments, tags, friends,
+// about) are imported statically: visually they are one continuous page, so
+// switching between them must never blank the layout behind a loading state.
+// Only admin and account routes are split out of the initial bundle.
 const CallbackPage = lazy(() => import("../page/callback").then((m) => ({ default: m.CallbackPage })));
 const CompatTasksPage = lazy(() => import("../page/compat-tasks").then((m) => ({ default: m.CompatTasksPage })));
-const FriendsPage = lazy(() => import("../page/friends").then((m) => ({ default: m.FriendsPage })));
 const HealthPage = lazy(() => import("../page/health").then((m) => ({ default: m.HealthPage })));
-const HashtagPage = lazy(() => import("../page/hashtag").then((m) => ({ default: m.HashtagPage })));
-const HashtagsPage = lazy(() => import("../page/hashtags").then((m) => ({ default: m.HashtagsPage })));
 const LoginPage = lazy(() => import("../page/login").then((m) => ({ default: m.LoginPage })));
-const MomentsPage = lazy(() => import("../page/moments").then((m) => ({ default: m.MomentsPage })));
 const ProfilePage = lazy(() => import("../page/profile").then((m) => ({ default: m.ProfilePage })));
 const QueueStatusPage = lazy(() => import("../page/queue-status").then((m) => ({ default: m.QueueStatusPage })));
 const SearchPage = lazy(() => import("../page/search").then((m) => ({ default: m.SearchPage })));
 const Settings = lazy(() => import("../page/settings").then((m) => ({ default: m.Settings })));
-const TimelinePage = lazy(() => import("../page/timeline").then((m) => ({ default: m.TimelinePage })));
 const WritingPage = lazy(() => import("../page/writing").then((m) => ({ default: m.WritingPage })));
 
 function RouteFallback() {
@@ -47,8 +48,7 @@ export function AppRoutes() {
   const { t } = useTranslation();
 
   return (
-    <Suspense fallback={<RouteFallback />}>
-      <Switch>
+    <Switch>
       <AppRoute path="/">
         <FeedsPage />
       </AppRoute>
@@ -142,8 +142,7 @@ export function AppRoutes() {
       <AppRoute>
         <ErrorPage error={t("error.not_found")} />
       </AppRoute>
-      </Switch>
-    </Suspense>
+    </Switch>
   );
 }
 
@@ -175,7 +174,11 @@ function AppRoute({
 
         return layoutDefinition.renderRouteShell({
           header: <Header>{headerComponent}</Header>,
-          content: <Padding className={paddingClassName}>{resolvedContent}</Padding>,
+          content: (
+            <Padding className={paddingClassName}>
+              <Suspense fallback={<RouteFallback />}>{resolvedContent}</Suspense>
+            </Padding>
+          ),
           footer: <Footer />,
           paddingClassName,
         });
@@ -206,7 +209,9 @@ function AdminRoute({
     <Route path={path}>
       {(params) => (
         <AdminLayout title={title} description={description}>
-          {typeof content === "function" ? content(params) : content}
+          <Suspense fallback={<RouteFallback />}>
+            {typeof content === "function" ? content(params) : content}
+          </Suspense>
         </AdminLayout>
       )}
     </Route>
