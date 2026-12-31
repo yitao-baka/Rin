@@ -23,6 +23,120 @@ which automatically generates release notes from commit messages.
 
 ### Security
 
+## [v0.3.2] - 2026-12-18
+
+### Overview
+
+This is the final maintenance release of the Rin `v0.3.x` legacy line. It adds a full `rin-export-v2` streaming `.zip` backup archive exporter in Admin Settings so existing `v0.3.x` sites can cleanly back up and migrate their content and media to **Rin v1**.
+
+> **Notice:** `v0.3.2` is the final release of the `v0.3.x` legacy architecture. Future development and new features continue on **Rin v1** — use the new Admin Settings backup export to migrate your blog smoothly.
+
+### Added
+
+- Added full **`rin-export-v2` backup archive (`.zip`) export** in Admin Settings with selective export options, organizing posts into Markdown folders with relative image paths for clean migration to Rin v1 (`#598`, `7a95534`).
+
+### Changed
+
+- Optimized backup archive generation to **stream `.zip` archives using `STORE` for images**, fetch media concurrently, resolve assets via `S3_ACCESS_HOST`, and extract embedded base64 images automatically (`a56642e`).
+
+### Fixed
+
+- Fixed SQL file path resolution in the Windows **`feeds.top` migration test** (`#593`).
+
+### 中文版
+
+#### 概览
+
+此版本是 Rin `v0.3.x` 旧架构系列的最终维护版本，在后台设置中新增了完整的 `rin-export-v2` 流式 `.zip` 备份归档导出功能，方便现有 `v0.3.x` 用户平滑迁移内容与媒体文件至 **Rin v1**。
+
+> **说明：** `v0.3.2` 是 `v0.3.x` 旧架构的最后一个版本。后续开发与新特性将在 **Rin v1** 上持续演进，请使用后台设置中的备份导出功能完成升级迁移。
+
+#### 新增
+
+- 在后台设置中新增完整的 **`rin-export-v2` `.zip` 备份归档导出**（支持按项选择导出），以 Markdown 文件夹结构与相对图片路径打包站点数据，便于无损迁移至 Rin v1（`#598`、`7a95534`）。
+
+#### 变更
+
+- 优化备份归档打包性能：图片采用 **流式 `STORE` 无压缩写入 `.zip`**，支持并发抓取媒体、通过 `S3_ACCESS_HOST` 查找对象存储资源以及自动提取正文中的 Base64 内联图片（`a56642e`）。
+
+#### 修复
+
+- 修复 Windows 环境下 **`feeds.top` 迁移测试**的 SQL 文件路径解析问题（`#593`）。
+
+## [v0.3.1] - 2026-12-01
+
+### Overview
+
+This release adds guest comments, a Markdown editor toolbar, and more control over site branding and discovery. It also improves article rendering and visit counts, repairs D1 upgrades, and hardens server-side authentication, storage, and comment handling.
+
+### Added
+
+- Visitors can **comment without signing in** when comments are enabled. A display name is required, and email and website are optional.
+- The **Markdown editor toolbar** provides shortcuts for common formatting and inserting links and images.
+- **SVG site logos** support dark-mode color inversion by default. Append `#no-invert` to the logo URL to opt out.
+- The Worker serves **`/sitemap.xml` and `/robots.txt`**. Set `FRONTEND_URL` to use a canonical site URL for generated links in both endpoints and RSS. Without it, links use the request origin.
+- The **hashtag page** offers sorting by latest or popular.
+
+### Changed
+
+- Unified client and server tests on **Bun's native test runner**.
+- Added a **low-maintenance notice** to both READMEs.
+- Removed the unused `rehype-sanitize` client dependency.
+
+### Fixed
+
+- Counted the **first visitor** in an article's unique visitor (UV) statistics.
+- Enforced the **comments setting** on the server. When comments are disabled, only administrators can submit new comments.
+- Preserved the **table of contents scroll position** when the active heading changes.
+- Fixed **content rendering** for embedded iframes, source code appearing in summaries, missing cover images, and line breaks in summaries and articles.
+- Escaped SQL `LIKE` wildcards in **article search** so literal `%` and `_` characters match as typed.
+- Repaired the **D1 migration** to restore a missing `feeds.top` column and rebuild the article visibility and ordering index.
+
+### Security
+
+- Hardened **OAuth** in `80cebb2` by restricting redirects to the same origin, comparing state tokens in constant time, and clearing the one-time state cookie on callback.
+- Restricted **storage uploads** to administrators and hardened public blob responses with passive content types and download headers for active content, MIME sniffing protection, and a sandboxing Content Security Policy.
+- Validated **friend-link URLs** on creation and update, requiring an absolute HTTP or HTTPS URL with a host.
+- Limited **public comment responses** to approved comments and omitted the `guestEmail` field.
+- Added `SECURITY.md` with the project's security policy and a **private vulnerability reporting** link in the GitHub issue chooser.
+
+### 中文版
+
+#### 概览
+
+此版本新增游客评论和 Markdown 编辑器工具栏，改进了站点标识和搜索引擎收录支持，同时修复了文章渲染、访问统计与 D1 数据库升级问题，并加强了服务端认证、存储和评论处理的安全性。
+
+#### 新增
+
+- 开启评论后，**游客无需登录即可发表评论**。昵称为必填项，邮箱和网站为选填项。
+- **Markdown 编辑器工具栏**提供常用格式以及插入链接和图片的快捷操作。
+- **SVG 站点标志**默认在深色模式下反色，可在标志 URL 末尾加上 `#no-invert` 关闭反色。
+- Worker 提供 **`/sitemap.xml` 和 `/robots.txt`**。设置 `FRONTEND_URL` 后，这两个端点和 RSS 生成的链接会使用站点的规范地址。未设置时，使用请求的来源地址。
+- **标签页**支持按最新或热门排序。
+
+#### 变更
+
+- 前端和服务端测试统一使用 **Bun 原生测试运行器**。
+- 在中英文 README 中加入**低活跃维护状态说明**。
+- 移除了客户端未使用的 `rehype-sanitize` 依赖。
+
+#### 修复
+
+- 将文章的**首位访客**纳入独立访客数（UV）统计。
+- 在服务端执行**评论开关**设置。关闭评论后，仅管理员可以提交新评论。
+- 当前标题切换时，保留**文章目录的滚动位置**。
+- 修复了 **内容渲染**问题，包括嵌入式 iframe 显示异常、摘要中出现源代码、封面图缺失，以及摘要和正文丢失换行。
+- 在**文章搜索**中转义 SQL `LIKE` 通配符，使 `%` 和 `_` 按原字符匹配。
+- 修复 **D1 数据库迁移**，补齐缺失的 `feeds.top` 列并重建用于文章可见性筛选和排序的索引。
+
+#### 安全
+
+- 在 `80cebb2` 中加固 **OAuth**，将重定向限制在同源范围内，以恒定时间比较 `state` 令牌，并在回调时清除一次性的 `state` Cookie。
+- 仅允许管理员**上传文件**。公共 Blob 响应通过响应头将主动内容以非执行类型作为附件下载，同时禁用 MIME 嗅探并应用沙箱内容安全策略。
+- 在创建和更新**友情链接**时验证地址，仅接受带有主机名的 HTTP 或 HTTPS 绝对 URL。
+- **公开评论接口**仅返回已审核通过的评论，并省略 `guestEmail` 字段。
+- 新增 `SECURITY.md` 说明项目安全政策，并在 GitHub Issue 模板选择页添加**私密漏洞报告**入口。
+
 ## [v0.3.0] - 2026-03-12
 
 ### Overview
@@ -321,3 +435,5 @@ If you're upgrading from v0.1.0, follow these steps:
 [v0.2.0]: https://github.com/openRin/Rin/compare/v0.1.0...v0.2.0
 [v0.1.0]: https://github.com/openRin/Rin/releases/tag/v0.1.0
 [v0.3.0]: https://github.com/openRin/Rin/releases/tag/v0.3.0
+[v0.3.1]: https://github.com/openRin/Rin/releases/tag/v0.3.1
+[v0.3.2]: https://github.com/openRin/Rin/releases/tag/v0.3.2
