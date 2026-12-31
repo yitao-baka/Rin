@@ -1,0 +1,15 @@
+# Vite writes content-hashed filenames into /assets/, so they never change
+# for a given URL. Cache them in the browser and at the edge for a year.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Self-hosted fonts.
+/*.woff
+  Cache-Control: public, max-age=31536000, immutable
+
+/*.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+# Runtime translation files change on deploy, but tolerate a short cache.
+/locales/*
+  Cache-Control: public, max-age=3600, must-revalidate

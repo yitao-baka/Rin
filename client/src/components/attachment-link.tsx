@@ -69,24 +69,27 @@ function loadTurnstile(): Promise<TurnstileApi> {
   }
 
   turnstileLoadPromise = new Promise((resolve, reject) => {
-    let script = document.getElementById(TURNSTILE_SCRIPT_ID) as HTMLScriptElement | null;
-    if (!script) {
-      script = document.createElement("script");
-      script.id = TURNSTILE_SCRIPT_ID;
-      script.src = TURNSTILE_SCRIPT_URL;
-      script.async = true;
-      script.defer = true;
-      script.onerror = () => {
-        turnstileLoadPromise = null;
-        reject(new Error("Turnstile failed to load"));
-      };
-      document.head.appendChild(script);
-    }
+    // A previous attempt may have left a script tag behind after failing or
+    // timing out. Reuse would wait on a load that never completes, so drop it
+    // and start a fresh request when the user retries.
+    document.getElementById(TURNSTILE_SCRIPT_ID)?.remove();
 
-    waitForTurnstile().then(resolve, (error) => {
+    const script = document.createElement("script");
+    script.id = TURNSTILE_SCRIPT_ID;
+    script.src = TURNSTILE_SCRIPT_URL;
+    script.async = true;
+    script.defer = true;
+
+    const fail = (error: Error) => {
       turnstileLoadPromise = null;
+      script.remove();
       reject(error);
-    });
+    };
+
+    script.onerror = () => fail(new Error("Turnstile failed to load"));
+    document.head.appendChild(script);
+
+    waitForTurnstile().then(resolve, fail);
   });
 
   return turnstileLoadPromise;
@@ -198,13 +201,17 @@ function TurnstileChallenge({
   onCancel: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const containerRef = useRef<HTMLDivElement>(null);
+  // react-modal keeps its content unmounted until its own state flips after a
+  // second render, so `open` alone is not enough to know that the container is
+  // in the DOM. Track the node itself and render the widget once it exists.
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const apiRef = useRef<TurnstileApi | null>(null);
   const widgetRef = useRef<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open || !siteKey || !containerRef.current) {
+    if (!open || !siteKey || !container) {
       return;
     }
 
@@ -213,14 +220,14 @@ function TurnstileChallenge({
 
     loadTurnstile()
       .then((api) => {
-        if (cancelled || !containerRef.current) {
+        if (cancelled) {
           return;
         }
         apiRef.current = api;
-        widgetRef.current = api.render(containerRef.current, {
+        widgetRef.current = api.render(container, {
           sitekey: siteKey,
           theme,
-          language: i18n.language,
+          language: i18n.language?.toLowerCase(),
           appearance: "interaction-only",
           callback: (token) => {
             if (!cancelled) {
@@ -258,24 +265,15 @@ function TurnstileChallenge({
       }
       apiRef.current = null;
       widgetRef.current = null;
-      if (containerRef.current) {
-        containerRef.current.innerHTML = "";
-      }
+      container.innerHTML = "";
     };
-  }, [open, siteKey, theme, i18n.language, onToken, t]);
+  }, [open, siteKey, theme, i18n.language, onToken, t, container, attempt]);
 
+  // Re-run the effect so a failed script load or a spent widget is recreated
+  // from scratch instead of leaving the modal stuck.
   const reset = () => {
-    const api = apiRef.current;
-    const widgetId = widgetRef.current;
-    if (!api || !widgetId) {
-      return;
-    }
     setError(null);
-    try {
-      api.reset(widgetId);
-    } catch {
-      // ignore
-    }
+    setAttempt((value) => value + 1);
   };
 
   return (
@@ -292,7 +290,7 @@ function TurnstileChallenge({
         </h2>
         <p className="text-sm t-secondary">{t("download_verify.description")}</p>
         <div
-          ref={containerRef}
+          ref={setContainer}
           className="flex min-h-[70px] w-full items-center justify-center"
         />
         {error ? (

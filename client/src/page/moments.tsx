@@ -1,5 +1,5 @@
 import { Modal } from "@rin/ui"
-import { useContext, useEffect, useRef, useState } from "react"
+import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react"
 import { Helmet } from 'react-helmet'
 import { client } from "../app/runtime"
 
@@ -10,9 +10,14 @@ import { ProfileContext } from "../state/profile"
 import { tryInt } from "../utils/int"
 import { useSearch } from "wouter"
 import { useAlert, useConfirm } from "../components/dialog"
-import { MarkdownEditor } from "../components/markdown_editor"
 import { Waiting } from "../components/loading"
 import { MomentItem } from "../components/moment_item"
+
+// The moment editor is only needed once the publish dialog opens. Keeping it
+// lazy avoids pulling the full monaco editor into the initial bundle.
+const MarkdownEditor = lazy(() =>
+    import("../components/markdown_editor").then((m) => ({ default: m.MarkdownEditor }))
+);
 
 interface Moment {
     id: number;
@@ -239,11 +244,13 @@ export function MomentsPage() {
                     </h2>
                     
                     <div className="bg-w rounded-2xl t-primary">
-                        <MarkdownEditor 
-                            content={content}
-                            setContent={setContent}
-                            height="300px"
-                        />
+                        <Suspense fallback={<div className="h-[300px] rounded-2xl bg-secondary animate-pulse" />}>
+                            <MarkdownEditor
+                                content={content}
+                                setContent={setContent}
+                                height="300px"
+                            />
+                        </Suspense>
                     </div>
                     
                     <div className="flex justify-end mt-4 space-x-2">

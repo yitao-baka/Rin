@@ -102,6 +102,19 @@ export function buildWranglerTriggersConfig(preview = false) {
       `);
 }
 
+export function buildWranglerWorkersDevConfig(preview = false) {
+  // Production should only be reachable through the custom domain. Preview
+  // deployments keep the workers.dev URL so PR links stay usable.
+  if (preview) {
+    return "";
+  }
+
+  return stripIndent(`
+    workers_dev = false
+    preview_urls = false
+  `);
+}
+
 export function buildWranglerQueueConfig(taskQueueName: string, preview = false) {
   return stripIndent(`
     [[queues.producers]]
@@ -115,13 +128,10 @@ export function buildWranglerQueueConfig(taskQueueName: string, preview = false)
   `);
 }
 
-export function buildWranglerObservabilityConfig(preview = false) {
-  if (!preview) {
-    return "";
-  }
-
+export function buildWranglerObservabilityConfig(_preview = false) {
   return stripIndent(`
     [observability]
+    enabled = true
 
     [observability.logs]
     enabled = true
@@ -162,7 +172,7 @@ export async function runCloudflareDeploy(target: "all" | "server" | "client" = 
   const webhookUrl = env("WEBHOOK_URL", "");
   const rssTitle = env("RSS_TITLE", "");
   const rssDescription = env("RSS_DESCRIPTION", "");
-  const cacheStorageMode = env("CACHE_STORAGE_MODE", "s3");
+  const cacheStorageMode = renv("CACHE_STORAGE_MODE", "database");
   const name = env("NAME", "Rin");
   const description = env("DESCRIPTION", "A lightweight personal blogging system");
   const avatar = env("AVATAR", "");
@@ -199,6 +209,7 @@ export async function runCloudflareDeploy(target: "all" | "server" | "client" = 
       name = "${workerName}"
       main = "${serverMain}"
       compatibility_date = "2026-01-20"
+      ${buildWranglerWorkersDevConfig(preview)}
 
       [assets]
       directory = "./dist/client"
@@ -226,9 +237,6 @@ export async function runCloudflareDeploy(target: "all" | "server" | "client" = 
       FRONTEND_URL = "${frontendUrl}"
       TURNSTILE_SITE_KEY = "${turnstileSiteKey}"
       TURNSTILE_EXPECTED_HOSTNAME = "${turnstileExpectedHostname}"
-
-      [placement]
-      mode = "smart"
     `),
   );
 

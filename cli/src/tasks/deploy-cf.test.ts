@@ -3,6 +3,7 @@ import {
   buildWranglerObservabilityConfig,
   buildWranglerQueueConfig,
   buildWranglerTriggersConfig,
+  buildWranglerWorkersDevConfig,
   collectWorkerSecrets,
 } from "./deploy-cf";
 
@@ -54,6 +55,18 @@ describe("buildWranglerTriggersConfig", () => {
   });
 });
 
+describe("buildWranglerWorkersDevConfig", () => {
+  it("disables workers.dev and preview URLs for production", () => {
+    const config = buildWranglerWorkersDevConfig(false);
+    expect(config).toContain("workers_dev = false");
+    expect(config).toContain("preview_urls = false");
+  });
+
+  it("leaves the defaults for preview deploys", () => {
+    expect(buildWranglerWorkersDevConfig(true)).toBe("");
+  });
+});
+
 describe("buildWranglerQueueConfig", () => {
   it("includes queue consumers for preview deploys", () => {
     const config = buildWranglerQueueConfig("rin-preview-tasks", true);
@@ -79,7 +92,9 @@ describe("buildWranglerObservabilityConfig", () => {
     expect(config).toContain("enabled = false");
   });
 
-  it("omits observability overrides for production deploys", () => {
-    expect(buildWranglerObservabilityConfig(false)).toBe("");
+  it("keeps invocation logs enabled for production deploys", () => {
+    const config = buildWranglerObservabilityConfig(false);
+    expect(config).toContain("[observability]");
+    expect(config).toContain("invocation_logs = true");
   });
 });

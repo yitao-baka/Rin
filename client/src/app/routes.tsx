@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useContext } from "react";
+import { lazy, Suspense, useContext } from "react";
 import type { DefaultParams, PathPattern } from "wouter";
 import { Route, Switch } from "wouter";
 import { AdminLayout } from "../components/admin-layout";
@@ -10,26 +10,39 @@ import { getHeaderLayoutDefinition } from "../components/site-header/layout-regi
 import { Tips, TipsPage } from "../components/tips";
 import useTableOfContents from "../hooks/useTableOfContents";
 import { useSiteConfig } from "../hooks/useSiteConfig";
-import { CallbackPage } from "../page/callback";
-import { CompatTasksPage } from "../page/compat-tasks";
 import { ErrorPage } from "../page/error";
 import { FeedPage, TOCHeader } from "../page/feed";
 import { FeedsPage } from "../page/feeds";
 import { FriendsPage } from "../page/friends";
-import { HealthPage } from "../page/health";
 import { HashtagPage } from "../page/hashtag";
 import { HashtagsPage } from "../page/hashtags";
-import { LoginPage } from "../page/login";
 import { MomentsPage } from "../page/moments";
-import { ProfilePage } from "../page/profile";
-import { QueueStatusPage } from "../page/queue-status";
-import { SearchPage } from "../page/search";
-import { Settings } from "../page/settings";
 import { TimelinePage } from "../page/timeline";
-import { WritingPage } from "../page/writing";
 import { ProfileContext } from "../state/profile";
 import { tryInt } from "../utils/int";
 import { useTranslation } from "react-i18next";
+
+// The main navigation pages (articles, timeline, moments, tags, friends,
+// about) are imported statically: visually they are one continuous page, so
+// switching between them must never blank the layout behind a loading state.
+// Only admin and account routes are split out of the initial bundle.
+const CallbackPage = lazy(() => import("../page/callback").then((m) => ({ default: m.CallbackPage })));
+const CompatTasksPage = lazy(() => import("../page/compat-tasks").then((m) => ({ default: m.CompatTasksPage })));
+const HealthPage = lazy(() => import("../page/health").then((m) => ({ default: m.HealthPage })));
+const LoginPage = lazy(() => import("../page/login").then((m) => ({ default: m.LoginPage })));
+const ProfilePage = lazy(() => import("../page/profile").then((m) => ({ default: m.ProfilePage })));
+const QueueStatusPage = lazy(() => import("../page/queue-status").then((m) => ({ default: m.QueueStatusPage })));
+const SearchPage = lazy(() => import("../page/search").then((m) => ({ default: m.SearchPage })));
+const Settings = lazy(() => import("../page/settings").then((m) => ({ default: m.Settings })));
+const WritingPage = lazy(() => import("../page/writing").then((m) => ({ default: m.WritingPage })));
+
+function RouteFallback() {
+  return (
+    <div className="p-8 text-center opacity-60" aria-busy="true">
+      Loading…
+    </div>
+  );
+}
 
 export function AppRoutes() {
   const { t } = useTranslation();
@@ -161,7 +174,11 @@ function AppRoute({
 
         return layoutDefinition.renderRouteShell({
           header: <Header>{headerComponent}</Header>,
-          content: <Padding className={paddingClassName}>{resolvedContent}</Padding>,
+          content: (
+            <Padding className={paddingClassName}>
+              <Suspense fallback={<RouteFallback />}>{resolvedContent}</Suspense>
+            </Padding>
+          ),
           footer: <Footer />,
           paddingClassName,
         });
@@ -192,7 +209,9 @@ function AdminRoute({
     <Route path={path}>
       {(params) => (
         <AdminLayout title={title} description={description}>
-          {typeof content === "function" ? content(params) : content}
+          <Suspense fallback={<RouteFallback />}>
+            {typeof content === "function" ? content(params) : content}
+          </Suspense>
         </AdminLayout>
       )}
     </Route>

@@ -18,7 +18,6 @@ import { siteName } from "../utils/constants";
 import { timeago } from "../utils/timeago";
 import { Button } from "../components/button";
 import { Tips } from "../components/tips";
-import mermaid from "mermaid";
 import { AdjacentSection } from "../components/adjacent_feed.tsx";
 import { stripImageUrlMetadata } from "../utils/image-upload";
 
@@ -113,23 +112,45 @@ export function FeedPage({ id, TOC, clean }: { id: string, TOC: () => JSX.Elemen
     ref.current = id;
   }, [id]);
   useEffect(() => {
-    mermaid.initialize({
-      startOnLoad: false,
-      theme: "default",
-    });
-    mermaid.run({
-      suppressErrors: true,
-      nodes: document.querySelectorAll("pre.mermaid_default")
-    }).then(() => {
-      mermaid.initialize({
-        startOnLoad: false,
-        theme: "dark",
+    // Most articles have no diagrams; do not pay for the mermaid bundle unless
+    // the rendered content actually contains one.
+    if (!document.querySelector("pre.mermaid_default, pre.mermaid_dark")) {
+      return;
+    }
+
+    let cancelled = false;
+
+    // mermaid is a large dependency that only article pages need, so keep it
+    // out of the entry chunk and load it after the content is on screen.
+    void import("mermaid")
+      .then(({ default: mermaid }) => {
+        if (cancelled) return;
+        mermaid.initialize({
+          startOnLoad: false,
+          theme: "default",
+        });
+        return mermaid.run({
+          suppressErrors: true,
+          nodes: document.querySelectorAll("pre.mermaid_default")
+        }).then(() => {
+          if (cancelled) return;
+          mermaid.initialize({
+            startOnLoad: false,
+            theme: "dark",
+          });
+          return mermaid.run({
+            suppressErrors: true,
+            nodes: document.querySelectorAll("pre.mermaid_dark")
+          });
+        });
+      })
+      .catch(() => {
+        // Rendering diagrams is best-effort; never break the article.
       });
-      mermaid.run({
-        suppressErrors: true,
-        nodes: document.querySelectorAll("pre.mermaid_dark")
-      });
-    })
+
+    return () => {
+      cancelled = true;
+    };
   }, [feed]);
 
   return (
