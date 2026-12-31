@@ -1,4 +1,4 @@
-import { Modal } from "@rin/ui";
+import { Modal, Spinner } from "@rin/ui";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { client } from "../app/runtime";
@@ -23,7 +23,6 @@ type TurnstileWidgetOptions = {
 type TurnstileApi = {
   render: (container: HTMLElement, options: TurnstileWidgetOptions) => string;
   remove: (widgetId: string) => void;
-  reset: (widgetId: string) => void;
 };
 
 declare global {
@@ -42,24 +41,6 @@ class DownloadCancelledError extends Error {}
 let turnstileLoadPromise: Promise<TurnstileApi> | null = null;
 let downloadConfigPromise: Promise<{ enabled: boolean; siteKey?: string } | null> | null = null;
 
-function waitForTurnstile(timeoutMs = 15_000): Promise<TurnstileApi> {
-  return new Promise((resolve, reject) => {
-    const startedAt = Date.now();
-    const check = () => {
-      if (window.turnstile) {
-        resolve(window.turnstile);
-        return;
-      }
-      if (Date.now() - startedAt >= timeoutMs) {
-        reject(new Error("Turnstile timed out"));
-        return;
-      }
-      window.setTimeout(check, 100);
-    };
-    check();
-  });
-}
-
 function loadTurnstile(): Promise<TurnstileApi> {
   if (window.turnstile) {
     return Promise.resolve(window.turnstile);
@@ -69,27 +50,27 @@ function loadTurnstile(): Promise<TurnstileApi> {
   }
 
   turnstileLoadPromise = new Promise((resolve, reject) => {
-    // A previous attempt may have left a script tag behind after failing or
-    // timing out. Reuse would wait on a load that never completes, so drop it
-    // and start a fresh request when the user retries.
-    document.getElementById(TURNSTILE_SCRIPT_ID)?.remove();
-
     const script = document.createElement("script");
     script.id = TURNSTILE_SCRIPT_ID;
     script.src = TURNSTILE_SCRIPT_URL;
     script.async = true;
-    script.defer = true;
 
-    const fail = (error: Error) => {
+    // Only the current request may settle the shared loader. A timed-out
+    // script must not clear the next attempt's promise if it finishes late.
+    const finish = () => {
+      window.clearTimeout(timeout);
+      script.onload = script.onerror = null;
       turnstileLoadPromise = null;
-      script.remove();
-      reject(error);
+      if (window.turnstile) {
+        resolve(window.turnstile);
+      } else {
+        script.remove();
+        reject(new Error("Turnstile failed to load"));
+      }
     };
-
-    script.onerror = () => fail(new Error("Turnstile failed to load"));
+    const timeout = window.setTimeout(finish, 15_000);
+    script.onload = script.onerror = finish;
     document.head.appendChild(script);
-
-    waitForTurnstile().then(resolve, fail);
   });
 
   return turnstileLoadPromise;
@@ -206,9 +187,10 @@ function TurnstileChallenge({
   // in the DOM. Track the node itself and render the widget once it exists.
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const apiRef = useRef<TurnstileApi | null>(null);
-  const widgetRef = useRef<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<
+    "loading" | "ready" | "failed" | "expired" | "load_failed"
+  >("loading");
+  const error = status !== "loading" && status !== "ready";
 
   useEffect(() => {
     if (!open || !siteKey || !container) {
@@ -216,19 +198,20 @@ function TurnstileChallenge({
     }
 
     let cancelled = false;
-    setError(null);
+    let removeWidget: (() => void) | undefined;
+    setStatus("loading");
 
     loadTurnstile()
       .then((api) => {
         if (cancelled) {
           return;
         }
-        apiRef.current = api;
-        widgetRef.current = api.render(container, {
+        setStatus("ready");
+        const widgetId = api.render(container, {
           sitekey: siteKey,
           theme,
           language: i18n.language?.toLowerCase(),
-          appearance: "interaction-only",
+          appearance: "always",
           callback: (token) => {
             if (!cancelled) {
               onToken(token);
@@ -236,43 +219,43 @@ function TurnstileChallenge({
           },
           "error-callback": () => {
             if (!cancelled) {
-              setError(t("download_verify.failed"));
+              setStatus("failed");
             }
           },
           "expired-callback": () => {
             if (!cancelled) {
-              setError(t("download_verify.expired"));
+              setStatus("expired");
+            }
+          },
+          "timeout-callback": () => {
+            if (!cancelled) {
+              setStatus("expired");
             }
           },
         });
+        removeWidget = () => api.remove(widgetId);
       })
       .catch(() => {
         if (!cancelled) {
-          setError(t("download_verify.load_failed"));
+          setStatus("load_failed");
         }
       });
 
     return () => {
       cancelled = true;
-      const api = apiRef.current;
-      const widgetId = widgetRef.current;
-      if (api && widgetId) {
-        try {
-          api.remove(widgetId);
-        } catch {
-          // ignore
-        }
+      try {
+        removeWidget?.();
+      } catch {
+        // The provider may already have discarded the widget.
       }
-      apiRef.current = null;
-      widgetRef.current = null;
-      container.innerHTML = "";
+      container.replaceChildren();
     };
-  }, [open, siteKey, theme, i18n.language, onToken, t, container, attempt]);
+  }, [open, siteKey, theme, i18n.language, onToken, container, attempt]);
 
   // Re-run the effect so a failed script load or a spent widget is recreated
   // from scratch instead of leaving the modal stuck.
   const reset = () => {
-    setError(null);
+    setStatus("loading");
     setAttempt((value) => value + 1);
   };
 
@@ -289,13 +272,13 @@ function TurnstileChallenge({
           {t("download_verify.title")}
         </h2>
         <p className="text-sm t-secondary">{t("download_verify.description")}</p>
-        <div
-          ref={setContainer}
-          className="flex min-h-[70px] w-full items-center justify-center"
-        />
+        <div className="flex min-h-[70px] w-full items-center justify-center">
+          {status === "loading" ? <Spinner label={t("download_verify.title")} /> : null}
+          <div ref={setContainer} />
+        </div>
         {error ? (
           <p role="alert" className="text-sm text-red-500">
-            {error}
+            {t(`download_verify.${status}`)}
           </p>
         ) : null}
         <div className="mt-2 flex w-full flex-row items-center justify-end gap-2">
