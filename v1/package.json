@@ -1,0 +1,11 @@
+{
+  "name": "yitao-rin-v1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "openrin build && bun prepare.mjs",
+    "deploy": "bun run build && wrangler d1 migrations apply rin-yitao-v1 --remote -c .rin/dist/web/server/wrangler.json && wrangler deploy -c .rin/dist/web/server/wrangler.json"
+  },
+  "dependencies": { "@openrin/preset-blog": "1.2.18" },
+  "devDependencies": { "wrangler": "4.169.0" }
+}

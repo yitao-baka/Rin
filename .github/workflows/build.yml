@@ -2,6 +2,10 @@ name: Build
 
 on:
   push:
+    paths-ignore:
+      - v1/**
+      - .github/workflows/rin-v1.yml
+      - .github/workflows/build.yml
     branches:
       - main
       - master
